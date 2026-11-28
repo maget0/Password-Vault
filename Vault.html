@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vault</title>
+<style>
+:root{
+  --bg:#F7F7F8; --sidebar:#FFFFFF; --surface:#FFFFFF; --ink:#1B1B1F; --muted:#6B6B75;
+  --accent:#C01E2E; --line:#E4E4E8; --good:#1E8E5A;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0F0F11; --sidebar:#17171A; --surface:#17171A; --ink:#EDEDF0; --muted:#8C8C96;
+    --accent:#E34B57; --line:#2A2A2F; --good:#49C58A;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0F0F11; --sidebar:#17171A; --surface:#17171A; --ink:#EDEDF0; --muted:#8C8C96;
+  --accent:#E34B57; --line:#2A2A2F; --good:#49C58A;
+  color-scheme: dark;
+}
+*{box-sizing:border-box;}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  height:100%; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+html,body{height:100%;}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+
+#lockScreen{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;}
+.lockCard{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:32px;width:100%;max-width:360px;}
+.lockCard h1{font-size:1.3rem;margin:0 0 4px;}
+.lockCard p{color:var(--muted);font-size:.88rem;margin:0 0 20px;}
+input[type=password],input[type=text]{
+  width:100%;padding:11px 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;
+  color:var(--ink);font-size:.95rem;margin-bottom:10px;
+}
+button{
+  background:var(--accent);color:#fff;border:none;border-radius:6px;padding:11px 16px;
+  font-weight:600;font-size:.88rem;cursor:pointer;width:100%;
+}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);}
+button.small{width:auto;padding:7px 12px;font-size:.8rem;}
+button.link{background:none;color:var(--accent);width:auto;padding:0;font-weight:500;}
+.status{font-size:.82rem;margin-top:10px;}
+.status.bad{color:var(--accent);}
+.status.good{color:var(--good);}
+
+#app{display:none;height:100vh;}
+.shell{display:flex;height:100%;}
+.sidebar{width:280px;flex-shrink:0;background:var(--sidebar);border-right:1px solid var(--line);display:flex;flex-direction:column;}
+.sidebarHead{padding:18px 16px 12px;border-bottom:1px solid var(--line);}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:1.05rem;margin-bottom:12px;}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--accent);}
+.search input{margin:0;}
+.list{flex:1;overflow-y:auto;padding:8px;}
+.item{display:flex;align-items:center;gap:10px;padding:10px 10px;border-radius:6px;cursor:pointer;}
+.item:hover{background:var(--bg);}
+.item.active{background:var(--bg);box-shadow:inset 3px 0 0 var(--accent);}
+.avatar{width:30px;height:30px;border-radius:6px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:.8rem;font-weight:700;flex-shrink:0;}
+.itemName{font-size:.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.sidebarFoot{padding:12px 16px;border-top:1px solid var(--line);}
+
+.main{flex:1;overflow-y:auto;padding:32px 40px;}
+.empty{color:var(--muted);display:flex;align-items:center;justify-content:center;height:100%;font-size:.95rem;}
+.detailHead{display:flex;align-items:center;gap:14px;margin-bottom:24px;}
+.avatarLg{width:48px;height:48px;border-radius:10px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.2rem;font-weight:700;flex-shrink:0;}
+.detailHead h2{margin:0;font-size:1.2rem;}
+.field{margin-bottom:18px;max-width:480px;}
+.field label{display:block;font-size:.76rem;color:var(--muted);margin-bottom:5px;}
+.pwRow{display:flex;gap:8px;align-items:center;}
+.pwBox{flex:1;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;font-size:.92rem;}
+.cipherBox{color:var(--muted);font-size:.72rem;word-break:break-all;margin-top:6px;}
+.rowGap{display:flex;gap:10px;margin-top:22px;}
+
+.export{max-width:520px;}
+textarea{width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.72rem;
+  padding:10px;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--ink);min-height:100px;}
+</style>
+</head>
+<body>
+
+<div id="lockScreen">
+  <div class="lockCard">
+    <h1>Vault</h1>
+    <p>Unlock with your master password, or create a new vault.</p>
+    <input type="password" id="mp" placeholder="Master password">
+    <button id="initBtn">Create new vault</button>
+    <div style="height:8px"></div>
+    <button class="ghost" id="unlockBtn">Unlock from pasted export</button>
+    <textarea id="reprBoxLock" placeholder="Paste exported vault JSON here to unlock it" style="margin-top:10px;min-height:70px"></textarea>
+    <input type="text" id="checkBoxLock" placeholder="Checksum (optional)" style="margin-top:8px">
+    <div class="status" id="lockStatus"></div>
+  </div>
+</div>
+
+<div id="app">
+  <div class="shell">
+    <div class="sidebar">
+      <div class="sidebarHead">
+        <div class="brand"><span class="dot"></span>Vault</div>
+        <div class="search"><input type="text" id="searchBox" placeholder="Search"></div>
+      </div>
+      <div class="list" id="list"></div>
+      <div class="sidebarFoot">
+        <button id="addToggle" class="small ghost">+ Add item</button>
+        <div id="addForm" style="display:none;margin-top:10px">
+          <input type="text" id="domain" placeholder="Domain, e.g. github.com">
+          <input type="text" id="pw" placeholder="Password">
+          <button id="saveBtn" class="small">Save</button>
+        </div>
+        <div style="margin-top:10px">
+          <button class="link" id="exportToggle">Export / import</button>
+          &nbsp;·&nbsp;
+          <button class="link" id="lockBtn">Lock</button>
+        </div>
+      </div>
+    </div>
+    <div class="main" id="main">
+      <div class="empty">Select an item, or add one from the sidebar.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const PBKDF2_ITERATIONS = 100000;
+const MAX_PASSWORD_LENGTH = 64;
+const subtle = crypto.subtle;
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+function stringToBuffer(str){ return enc.encode(str); }
+function bufferToString(buf){ return dec.decode(buf); }
+function encodeBuffer(buf){ return btoa(String.fromCharCode(...new Uint8Array(buf))); }
+function decodeBuffer(b64){ return Uint8Array.from(atob(b64), c => c.charCodeAt(0)); }
+function getRandomBytes(len){ return crypto.getRandomValues(new Uint8Array(len)); }
+
+class Keychain {
+  constructor(kvs, salt, passwordCheck, hmacKey, aesKey){
+    this.data = { kvs, salt, passwordCheck };
+    this.secrets = { hmacKey, aesKey };
+  }
+  static async deriveKeys(password, saltBuf){
+    let passKey = await subtle.importKey("raw", stringToBuffer(password), "PBKDF2", false, ["deriveBits"]);
+    let masterKeyBits = await subtle.deriveBits(
+      {name:"PBKDF2", salt:saltBuf, iterations:PBKDF2_ITERATIONS, hash:"SHA-256"}, passKey, 256);
+    let masterHmacKey = await subtle.importKey("raw", masterKeyBits, {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
+    let hmacSub = await subtle.sign("HMAC", masterHmacKey, stringToBuffer("hmac-key-derivation"));
+    let hmacKey = await subtle.importKey("raw", hmacSub, {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
+    let aesSub = await subtle.sign("HMAC", masterHmacKey, stringToBuffer("aes-key-derivation"));
+    let aesKey = await subtle.importKey("raw", aesSub, "AES-GCM", false, ["encrypt","decrypt"]);
+    let pwCheck = encodeBuffer(await subtle.sign("HMAC", hmacKey, stringToBuffer("password-check")));
+    return { hmacKey, aesKey, pwCheck };
+  }
+  static async init(password){
+    let saltBuf = getRandomBytes(16);
+    let {hmacKey, aesKey, pwCheck} = await Keychain.deriveKeys(password, saltBuf);
+    return new Keychain({}, encodeBuffer(saltBuf), pwCheck, hmacKey, aesKey);
+  }
+  static async load(password, repr, trustedDataCheck){
+    let contents = JSON.parse(repr);
+    if (trustedDataCheck){
+      let actual = encodeBuffer(await subtle.digest("SHA-256", stringToBuffer(repr)));
+      if (actual !== trustedDataCheck) throw "Tampering detected: checksum mismatch";
+    }
+    let saltBuf = decodeBuffer(contents.salt);
+    let {hmacKey, aesKey, pwCheck} = await Keychain.deriveKeys(password, saltBuf);
+    if (pwCheck !== contents.passwordCheck) throw "Incorrect master password";
+    return new Keychain(contents.kvs, contents.salt, contents.passwordCheck, hmacKey, aesKey);
+  }
+  async dump(){
+    let contents = JSON.stringify(this.data);
+    let checksum = encodeBuffer(await subtle.digest("SHA-256", stringToBuffer(contents)));
+    return [contents, checksum];
+  }
+  async set(name, value){
+    let domainBuf = stringToBuffer(name);
+    let key = encodeBuffer(await subtle.sign("HMAC", this.secrets.hmacKey, domainBuf));
+    let iv = getRandomBytes(12);
+    let padded = value.padEnd(MAX_PASSWORD_LENGTH, '\0');
+    let ct = await subtle.encrypt({name:"AES-GCM", iv, additionalData:domainBuf}, this.secrets.aesKey, stringToBuffer(padded));
+    this.data.kvs[key] = { iv: encodeBuffer(iv), value: encodeBuffer(ct) };
+  }
+  async get(name){
+    let domainBuf = stringToBuffer(name);
+    let key = encodeBuffer(await subtle.sign("HMAC", this.secrets.hmacKey, domainBuf));
+    let entry = this.data.kvs[key];
+    if (!entry) return null;
+    let pt = await subtle.decrypt(
+      {name:"AES-GCM", iv:decodeBuffer(entry.iv), additionalData:domainBuf},
+      this.secrets.aesKey, decodeBuffer(entry.value));
+    return bufferToString(pt).replace(/\0+$/, '');
+  }
+  async remove(name){
+    let key = encodeBuffer(await subtle.sign("HMAC", this.secrets.hmacKey, stringToBuffer(name)));
+    if (!(key in this.data.kvs)) return false;
+    delete this.data.kvs[key];
+    return true;
+  }
+}
+
+let keychain = null;
+let domainNames = {};
+let activeKey = null;
+
+function initials(name){ return name.replace(/^www\./,'').slice(0,2).toUpperCase(); }
+
+function renderList(filter=''){
+  let list = document.getElementById('list');
+  let keys = Object.keys(keychain.data.kvs).filter(k => {
+    let n = domainNames[k] || '';
+    return n.toLowerCase().includes(filter.toLowerCase());
+  });
+  if (keys.length === 0){ list.innerHTML = '<p style="color:var(--muted);font-size:.85rem;padding:10px">No items.</p>'; return; }
+  list.innerHTML = keys.map(k => {
+    let name = domainNames[k] || '(unnamed)';
+    return `<div class="item ${k===activeKey?'active':''}" data-k="${k}">
+      <div class="avatar">${initials(name)}</div>
+      <div class="itemName">${name}</div>
+    </div>`;
+  }).join('');
+}
+
+async function renderDetail(){
+  let main = document.getElementById('main');
+  if (!activeKey){ main.innerHTML = '<div class="empty">Select an item, or add one from the sidebar.</div>'; return; }
+  let name = domainNames[activeKey] || '(unnamed)';
+  let entry = keychain.data.kvs[activeKey];
+  main.innerHTML = `
+    <div class="detailHead">
+      <div class="avatarLg">${initials(name)}</div>
+      <h2>${name}</h2>
+    </div>
+    <div class="field">
+      <label>Password</label>
+      <div class="pwRow">
+        <div class="pwBox mono" id="pwDisplay">••••••••••••</div>
+        <button class="small ghost" id="revealBtn">Reveal</button>
+      </div>
+      <div class="cipherBox mono">stored ciphertext: ${entry.value.slice(0,48)}…</div>
+    </div>
+    <div class="rowGap">
+      <button class="small" style="background:none;border:1px solid var(--accent);color:var(--accent)" id="removeBtn">Remove item</button>
+    </div>`;
+  document.getElementById('revealBtn').onclick = async () => {
+    let val = await keychain.get(name);
+    document.getElementById('pwDisplay').textContent = val;
+  };
+  document.getElementById('removeBtn').onclick = async () => {
+    await keychain.remove(name);
+    delete domainNames[activeKey];
+    activeKey = null;
+    renderList(document.getElementById('searchBox').value);
+    renderDetail();
+  };
+}
+
+function showExportPanel(){
+  activeKey = null;
+  renderList(document.getElementById('searchBox').value);
+  keychain.dump().then(([repr, checksum]) => {
+    document.getElementById('main').innerHTML = `
+      <div class="export">
+        <h2 style="margin-top:0">Export / import</h2>
+        <p style="color:var(--muted);font-size:.85rem">This is exactly what dump() returns — the serialized JSON and its checksum. Domain names here are HMAC'd, not stored in the clear.</p>
+        <label style="font-size:.76rem;color:var(--muted)">Serialized vault</label>
+        <textarea readonly>${repr}</textarea>
+        <label style="font-size:.76rem;color:var(--muted);margin-top:10px;display:block">Checksum</label>
+        <textarea readonly style="min-height:40px">${checksum}</textarea>
+      </div>`;
+  });
+}
+
+document.getElementById('initBtn').onclick = async () => {
+  let pw = document.getElementById('mp').value;
+  let status = document.getElementById('lockStatus');
+  if (!pw){ status.textContent='Enter a master password first.'; status.className='status bad'; return; }
+  try{
+    keychain = await Keychain.init(pw);
+    domainNames = {}; activeKey = null;
+    document.getElementById('lockScreen').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+    renderList(); renderDetail();
+  } catch(e){ status.textContent=String(e); status.className='status bad'; }
+};
+
+document.getElementById('unlockBtn').onclick = async () => {
+  let pw = document.getElementById('mp').value;
+  let repr = document.getElementById('reprBoxLock').value;
+  let checksum = document.getElementById('checkBoxLock').value;
+  let status = document.getElementById('lockStatus');
+  if (!pw || !repr){ status.textContent='Need a password and a pasted export.'; status.className='status bad'; return; }
+  try{
+    keychain = await Keychain.load(pw, repr, checksum || undefined);
+    domainNames = {}; activeKey = null;
+    document.getElementById('lockScreen').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+    renderList(); renderDetail();
+  } catch(e){ status.textContent=String(e); status.className='status bad'; }
+};
+
+document.getElementById('addToggle').onclick = () => {
+  let f = document.getElementById('addForm');
+  f.style.display = f.style.display === 'none' ? 'block' : 'none';
+};
+document.getElementById('saveBtn').onclick = async () => {
+  let name = document.getElementById('domain').value.trim();
+  let pw = document.getElementById('pw').value;
+  if (!name || !pw) return;
+  await keychain.set(name, pw);
+  let key = encodeBuffer(await subtle.sign("HMAC", keychain.secrets.hmacKey, stringToBuffer(name)));
+  domainNames[key] = name;
+  document.getElementById('domain').value = '';
+  document.getElementById('pw').value = '';
+  document.getElementById('addForm').style.display = 'none';
+  activeKey = key;
+  renderList(); renderDetail();
+};
+document.getElementById('searchBox').oninput = (e) => renderList(e.target.value);
+document.getElementById('list').addEventListener('click', (e) => {
+  let item = e.target.closest('.item');
+  if (!item) return;
+  activeKey = item.dataset.k;
+  renderList(document.getElementById('searchBox').value);
+  renderDetail();
+});
+document.getElementById('exportToggle').onclick = showExportPanel;
+document.getElementById('lockBtn').onclick = () => {
+  keychain = null; domainNames = {}; activeKey = null;
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('lockScreen').style.display = 'flex';
+  document.getElementById('mp').value = '';
+  document.getElementById('lockStatus').textContent = '';
+};
+</script>
+</body>
+</html>
